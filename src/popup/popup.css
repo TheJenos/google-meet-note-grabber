@@ -1,0 +1,31 @@
+body {
+  width: 320px;
+  padding: 16px;
+}
+
+.popup__title {
+  font-size: 15px;
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+}
+
+.popup__row label {
+  font-size: 13px;
+}
+
+.popup__save {
+  margin-top: 12px;
+}
+
+.popup__advanced {
+  margin-top: 6px;
+}
