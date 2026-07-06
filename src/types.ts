@@ -25,6 +25,21 @@ export interface UtterancePayload {
   timestamp: string;
 }
 
+// Emitted once when the user leaves / the meeting ends. Receivers can use this
+// to finalize per-meeting processing (e.g. summarize the captured captions).
+export type MeetingEventType = "meeting.ended";
+
+export interface MeetingEventPayload {
+  type: MeetingEventType;
+  sessionId: string;
+  meetingUrl: string;
+  timestamp: string;
+  reason: "left" | "unload";
+}
+
+// Anything the extension POSTs to the configured webhook.
+export type WebhookPayload = UtterancePayload | MeetingEventPayload;
+
 export interface WebhookStatus {
   lastSentAt: string | null;
   lastError: string | null;
@@ -39,7 +54,7 @@ export interface ContentStatus {
 }
 
 export type RuntimeMessage =
-  | { kind: "utterance"; payload: UtterancePayload }
+  | { kind: "utterance"; payload: WebhookPayload }
   | { kind: "hint"; message: string }
   | { kind: "getStatus" }
   | { kind: "flush" }

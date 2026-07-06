@@ -2,7 +2,7 @@
 // Receives finalized utterances from content scripts and POSTs them to the
 // user-configured webhook with retry + a persisted queue.
 
-import type { RuntimeMessage, UtterancePayload, WebhookStatus } from "./types";
+import type { RuntimeMessage, WebhookPayload, WebhookStatus } from "./types";
 import {
   MAX_RETRIES,
   QUEUE_KEY,
@@ -13,7 +13,7 @@ import {
 import { getLocal, getSettings, setLocal } from "./lib/storage";
 
 interface QueueItem {
-  payload: UtterancePayload;
+  payload: WebhookPayload;
   attempts: number;
   id: string;
 }
@@ -25,7 +25,7 @@ async function updateStatus(patch: Partial<WebhookStatus>): Promise<void> {
   await setLocal<WebhookStatus>(STATUS_KEY, { ...current, ...patch });
 }
 
-async function enqueue(payload: UtterancePayload): Promise<void> {
+async function enqueue(payload: WebhookPayload): Promise<void> {
   const queue = await getLocal<QueueItem[]>(QUEUE_KEY, []);
   queue.push({ payload, attempts: 0, id: crypto.randomUUID() });
   await setLocal(QUEUE_KEY, queue);
@@ -36,7 +36,7 @@ async function enqueue(payload: UtterancePayload): Promise<void> {
 async function postOnce(
   webhookUrl: string,
   headers: Record<string, string>,
-  payload: UtterancePayload
+  payload: WebhookPayload
 ): Promise<void> {
   const res = await fetch(webhookUrl, {
     method: "POST",

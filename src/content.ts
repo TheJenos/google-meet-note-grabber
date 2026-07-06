@@ -5,7 +5,12 @@
 // CRXJS bundles this module (as an IIFE) so it can share types, constants, and
 // helpers with the rest of the extension instead of duplicating them.
 
-import type { CaptionEventType, ContentStatus, UtterancePayload } from "./types";
+import type {
+  CaptionEventType,
+  ContentStatus,
+  MeetingEventPayload,
+  UtterancePayload,
+} from "./types";
 import { CAPTION_SELECTORS, SETTINGS_DEFAULTS } from "./lib/constants";
 import { getSettings, onSyncChanged } from "./lib/storage";
 import { sendMessage } from "./lib/messaging";
@@ -34,6 +39,12 @@ interface ContentState {
   // Meeting path we've already auto-enabled captions for, so we don't fight
   // the user if they deliberately turn captions back off.
   autoEnabledFor: string | null;
+  // Meeting lifecycle tracking so we can emit a single "meeting.ended" event.
+  meetingMonitor: ReturnType<typeof setInterval> | null;
+  inCall: boolean;
+  // URL captured when the call started, so the end event matches the meeting
+  // the captions were stored under (Meet's URL can change on the "left" screen).
+  meetingUrl: string | null;
 }
 
 const state: ContentState = {
@@ -47,6 +58,9 @@ const state: ContentState = {
   captionRoot: null,
   autoInterval: null,
   autoEnabledFor: null,
+  meetingMonitor: null,
+  inCall: false,
+  meetingUrl: null,
 };
 
 function log(...args: unknown[]): void {
@@ -308,6 +322,59 @@ function applyAutoCaptions(autoCaptions: boolean): void {
   }
 }
 
+// --- Meeting lifecycle -----------------------------------------------------
+// Google Meet's hang-up/leave control is a button whose aria-label mentions
+// "leave call" (or "leave"). It only exists while you're in a call, so its
+// presence is a reliable "in a call" signal.
+function findLeaveButton(): HTMLElement | null {
+  const buttons = document.querySelectorAll<HTMLElement>(
+    'button[aria-label], [role="button"][aria-label]'
+  );
+  for (const btn of buttons) {
+    const label = (btn.getAttribute("aria-label") || "").toLowerCase();
+    if (label.includes("leave call") || label.includes("leave the call")) {
+      return btn;
+    }
+  }
+  return null;
+}
+
+function isInCall(): boolean {
+  return !!findLeaveButton() || !!findCaptionRoot();
+}
+
+// Detects the in-call -> not-in-call transition and emits meeting.ended once.
+function checkMeetingState(): void {
+  const nowIn = isInCall();
+  if (nowIn && !state.inCall) {
+    state.inCall = true;
+    state.meetingUrl = location.href;
+    state.sessionId = state.sessionId || crypto.randomUUID();
+  } else if (!nowIn && state.inCall) {
+    state.inCall = false;
+    emitMeetingEnded("left");
+  }
+}
+
+function startMeetingMonitor(): void {
+  if (state.meetingMonitor) return;
+  checkMeetingState();
+  state.meetingMonitor = setInterval(checkMeetingState, 2000);
+}
+
+function emitMeetingEnded(reason: MeetingEventPayload["reason"]): void {
+  if (!state.enabled) return;
+  const payload: MeetingEventPayload = {
+    type: "meeting.ended",
+    sessionId: state.sessionId || crypto.randomUUID(),
+    meetingUrl: state.meetingUrl || location.href,
+    timestamp: new Date().toISOString(),
+    reason,
+  };
+  log("emit", payload);
+  void sendMessage({ kind: "utterance", payload });
+}
+
 function notifyCaptionsHint(): void {
   setTimeout(() => {
     if (state.enabled && !findCaptionRoot()) {
@@ -364,4 +431,14 @@ chrome.runtime.onMessage.addListener((msg: { kind?: string }, _sender, sendRespo
   return true;
 });
 
+// Best-effort fallback: if the tab/page is torn down while still in a call
+// (tab closed, hard navigation), try to flag the meeting as ended.
+window.addEventListener("pagehide", () => {
+  if (state.inCall) {
+    state.inCall = false;
+    emitMeetingEnded("unload");
+  }
+});
+
 loadSettings();
+startMeetingMonitor();

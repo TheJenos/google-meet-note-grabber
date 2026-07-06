@@ -73,6 +73,20 @@ Receivers can **upsert by `blockId`** to keep a single, growing record per utter
 }
 ```
 
+When the user leaves the call (or the tab is closed), a single **meeting lifecycle** event is sent so receivers can finalize per-meeting processing (e.g. summarize the captured captions):
+
+```json
+{
+  "type": "meeting.ended",
+  "sessionId": "b1f2c3d4-...",
+  "meetingUrl": "https://meet.google.com/abc-defg-hij",
+  "reason": "left",
+  "timestamp": "2026-07-02T09:45:00.000Z"
+}
+```
+
+`reason` is `"left"` when Meet's in-call UI disappears (leave/hang-up) or `"unload"` for the best-effort tab-close fallback. The `meetingUrl` matches the value sent with that meeting's caption events.
+
 If you set an auth header in options, it is added to every request (e.g. `Authorization: Bearer <token>`).
 
 ### Quick test webhook
